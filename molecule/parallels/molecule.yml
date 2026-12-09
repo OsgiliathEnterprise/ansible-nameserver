@@ -36,8 +36,9 @@ platforms:
       - ipaservers
   - name: client.osgiliath.test
     box: ${TESTBOX:-bento/fedora-43}
-    cpus: 2
-    memory: 3096
+    provider_options:
+      cpus: 2
+      memory: 3096
     interfaces:
       - type: dhcp
         # ip: "192.168.56.5"
@@ -50,8 +51,7 @@ provisioner:
   name: ansible
   env:
     ANSIBLE_COLLECTIONS_PATH: "${MOLECULE_PROJECT_DIRECTORY}/../community-collections:${HOME}/.ansible/collections:/usr/share/ansible/collections"
-  options:
-    vvv: True
+    ANSIBLE_VERBOSITY: 2
   config_options:
     defaults:
       remote_tmp: /tmp
@@ -65,16 +65,3 @@ verifier:
     v: 1
 scenario:
   name: parallels
-  test_sequence:
-    - dependency
-    - cleanup
-    - destroy
-    - syntax
-    - create
-    - prepare
-    - converge
-    - idempotence
-    - side_effect
-    - verify
-    - cleanup
-    - destroy

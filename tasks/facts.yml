@@ -1,5 +1,25 @@
 ---
 
+- name: Facts | validate reverse zone prefix
+  # The reverse zone geometry below turns the CIDR prefix into whole octets, so
+  # only an octet boundary can name the zone the way ipadnszone names the
+  # network it creates from name_from_ip: a /20 override would create
+  # 10.10.16.0/20 while the role managed PTR records under
+  # 10.10.in-addr.arpa., silently addressing a record FreeIPA never made.
+  # The string/int round trip rejects non-numeric, boolean and fractional
+  # overrides, the membership check rejects non-octet-aligned ones. It lives
+  # here, not in tasks/assert.yml, because skip_nameserver_assert can bypass
+  # that file and this precondition is not hardware related.
+  ansible.builtin.assert:
+    that:
+      - (nameserver_reverse_zone_prefix | string)
+        == (nameserver_reverse_zone_prefix | int | string)
+      - nameserver_reverse_zone_prefix | int in [8, 16, 24]
+    fail_msg: >-
+      nameserver_reverse_zone_prefix must be an octet boundary of an IPv4
+      network (8, 16 or 24); got '{{ nameserver_reverse_zone_prefix }}'.
+    quiet: true
+
 - name: Facts | get current hostname
   ansible.builtin.command: "hostname"
   register: nameserver_machine_hostname
@@ -44,7 +64,66 @@
   ansible.builtin.debug:
     msg: "{{ nameserver_current_host }}"
 
+- name: Facts | compute reverse zone geometry
+  # nameserver_host_address is the canonical dotted address the reverse geometry
+  # is sliced from: it prunes a /mask so an override such as 10.10.24.50/24
+  # cannot leak into a record name as '50/24' nor make ipsubnet return the
+  # subnet-count integer instead of a CIDR ('10.10.24.50/24' | ipsubnet(24)
+  # returns 1), which would otherwise reach ipadnszone as name_from_ip.
+  # nameserver_reverse_zone_prefix is the only input to the zone geometry: 8 is
+  # the number of bits in an IPv4 octet, so the quotient is how many leading
+  # octets the prefix covers (/24 -> 3, naming the zone
+  # 24.10.10.in-addr.arpa. and leaving the host octets, 50, to name the PTR
+  # record). The validation task above guarantees the division is exact.
+  ansible.builtin.set_fact:
+    nameserver_host_address: "{{ nameserver_current_host_ip | ansible.utils.ipaddr('address') }}"
+    nameserver_reverse_zone_octets: "{{ (nameserver_reverse_zone_prefix | int) // 8 }}"
+
+- name: Facts | compute DNS name normalization
+  # nameserver_client_short_name is the single source of truth for the record
+  # prefix: the anchored regex prunes exactly one trailing .<company_domain>
+  # suffix, with or without a final dot, so dotted and dotless hostname
+  # inputs normalize identically. The facts that consume it (fqdn, PTR target,
+  # reverse zone and record names) are computed in the tasks below.
+  ansible.builtin.set_fact:
+    nameserver_client_short_name: >-
+      {{ nameserver_current_host
+         | regex_replace('\.' ~ (company_domain | regex_escape) ~ '\.?$', '') }}
+
+- name: Facts | compute reverse zone origin and zone network
+  # A set_fact resolves all of its own values before assigning any of them, so a
+  # key may only read facts set by an earlier task: nameserver_reverse_octets
+  # comes from the geometry facts above and feeds nameserver_reverse_zone_name
+  # below, which places it in a task of its own.
+  ansible.builtin.set_fact:
+    nameserver_reverse_octets: >-
+      {{ nameserver_host_address.split('.')[:nameserver_reverse_zone_octets][::-1] | join('.') }}
+    nameserver_reverse_zone_cidr: >-
+      {{ nameserver_host_address | ansible.utils.ipsubnet(nameserver_reverse_zone_prefix) }}
+
+- name: Facts | compute PTR targets and DNS zone arguments
+  # The PTR value must be stored fully qualified with a trailing dot: FreeIPA
+  # appends the reverse-zone origin to any undotted value, which is how the
+  # malformed "client.24.10.10.in-addr.arpa." target was produced (see also
+  # freeipa/ansible-freeipa#1150). ipadnsrecord compares PTR values by exact
+  # string equality against the dotted value dnsrecord-show reports, so both
+  # the canonical and the legacy delete value carry the trailing dot.
+  # Zone names are likewise passed fully qualified with a trailing dot, the
+  # canonical spelling of a zone: with a dotless zone_name the dnsrecord_add
+  # API appends the forward zone's origin to undotted PTR values
+  # (freeipa/ansible-freeipa#1150), so A-record sync can rewrite the PTR to a
+  # malformed double-domain target (e.g.
+  # "client.osgiliath.test.osgiliath.test.").
+  ansible.builtin.set_fact:
+    nameserver_client_fqdn: "{{ nameserver_client_short_name }}.{{ company_domain }}."
+    nameserver_legacy_ptr_target: "{{ nameserver_client_short_name }}.{{ nameserver_reverse_octets }}.in-addr.arpa."
+    nameserver_reverse_zone_name: "{{ nameserver_reverse_octets }}.in-addr.arpa."
+    nameserver_ptr_record_name: >-
+      {{ nameserver_host_address.split('.')[nameserver_reverse_zone_octets:][::-1] | join('.') }}
+    nameserver_dns_ccache: >-
+      {{ nameserver_scratch_cache_dir }}/admin.nameserver_dns.ccache
+
 - name: Facts | debug dns zone creation
   ansible.builtin.debug:
-    msg: "echo '{{ nameserver_current_host_ip | ansible.utils.ipsubnet(nameserver_reverse_zone_prefix) }}'"
+    msg: "echo '{{ nameserver_reverse_zone_cidr }}'"
     verbosity: 2
