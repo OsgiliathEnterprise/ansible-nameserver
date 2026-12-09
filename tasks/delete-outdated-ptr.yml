@@ -1,32 +1,97 @@
 ---
 
-- name: Delete outdated ptr | find current PTR record matching {{ nameserver_current_host | replace('.' + company_domain, '') }}
+# Scratch admin ticket for the `ipa` query below (community.general.krb_ticket
+# pattern): the query authenticates via env: KRB5CCNAME instead of an in-shell
+# `kinit admin` into the shared ambient cache. Pre-cleared so a stale/expired
+# ticket is never reused; changed_when: false — the scratch cache is ephemeral
+# state, not configuration. krb_ticket shells to `kinit -c`, which cannot
+# create the cache's parent directory, so the directory is ensured first.
+# The cache path fact (nameserver_dns_ccache) is computed in tasks/facts.yml.
+
+- name: Delete outdated ptr | ensure scratch Kerberos credential cache directory on idm
+  ansible.builtin.file:
+    path: "{{ nameserver_scratch_cache_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: '0700'
+  delegate_to: "{{ groups[idm_group] | first }}"
+  become: true
+
+- name: Delete outdated ptr | pre-clear scratch credential cache
+  ansible.builtin.file:
+    path: "{{ nameserver_dns_ccache }}"
+    state: absent
+  delegate_to: "{{ groups[idm_group] | first }}"
+  become: true
+  changed_when: false
+
+- name: Delete outdated ptr | acquire admin ticket into scratch cache
+  community.general.krb_ticket:
+    principal: admin
+    password: "{{ company_realm_password }}"
+    cache_name: "{{ nameserver_dns_ccache }}"
+  delegate_to: "{{ groups[idm_group] | first }}"
+  become: true
+  no_log: "{{ secure_logs }}"
+  changed_when: false
+
+- name: Delete outdated ptr | find current PTR record matching {{ nameserver_client_short_name }}
+  # Reads every A value of the forward record, one per line. ``--raw`` is
+  # required because the default output joins a multi-valued attribute onto a
+  # single comma-separated line, which a line-oriented parse would glue into
+  # one impossible address. A host that changed IP legitimately holds two
+  # values here: the A-record task only adds missing values, never prunes.
   ansible.builtin.shell: |
-    set -o pipefail && echo '{{ company_realm_password }}' | kinit admin > /dev/null &&
-    ipa dnsrecord-find {{ company_domain }} {{ nameserver_current_host | replace('.' + company_domain, '') }} | grep 'A record:' | cut -d ':' -f2 | tr -d '[[:space:]]'
+    set -o pipefail &&
+    ipa dnsrecord-show {{ company_domain }} {{ nameserver_client_short_name }} --all --raw | grep '^ *arecord:' | cut -d ':' -f2- | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//'
+  environment:
+    KRB5CCNAME: "{{ nameserver_dns_ccache }}"
   register: outdated_record_ip
-  # read-only: the query only reads DNS state (the transient Kerberos ticket is not persistent system state)
+  # read-only: the query only reads DNS state
   changed_when: false
   # skip mechanism: if the query cannot run (e.g. IPA momentarily unreachable), the deletion gate below skips instead of failing the play
   failed_when: false
   no_log: "{{ secure_logs }}"
-  delegate_to: "{{ groups[idm_group][0] }}"
+  become: true
+  delegate_to: "{{ groups[idm_group] | first }}"
+
+- name: Delete outdated ptr | collect the recorded addresses that are no longer current
+  # Derived from the query result above, so it lives here rather than in
+  # tasks/facts.yml, which is included before any query has run.
+  ansible.builtin.set_fact:
+    nameserver_stale_record_ips: >-
+      {{ outdated_record_ip.stdout_lines | default([]) | map('trim')
+      | reject('eq', '') | reject('eq', nameserver_current_host_ip)
+      | unique | list }}
 
 - name: Delete outdated ptr | debug exiting DNS record IP
   ansible.builtin.debug:
-    msg: "Exiting DNS record IP: {{ outdated_record_ip.stdout }}"
+    msg: "Exiting DNS record IP: {{ nameserver_stale_record_ips | join(', ') }}"
 
 - name: Delete outdated ptr | delete existing PTR record if ip doesn't match with current
+  # Value-specific delete (raw ptr_rec): state absent with only record_type
+  # is rejected by ipadnsrecord ("Either a record description or del_all is
+  # required"). Remove only this host's PTR values (current canonical target
+  # and the legacy reverse-zone-appended form) under each stale IP's PTR name,
+  # leaving any value that belongs to another host untouched. The reverse zone
+  # and the octet count come from the same facts as the PTR creation task; only
+  # the address being sliced is each stale record's own, since an outdated
+  # entry may name an IP other than the host's current one. Looped because the
+  # record can hold several abandoned addresses, each with its own reverse
+  # name: pruning only one of them leaves the others resolvable forever.
   freeipa.ansible_freeipa.ipadnsrecord:
     ipaadmin_password: "{{ company_realm_password }}"
     ipaapi_context: server
-    zone_name: "{{ nameserver_current_host_ip.split('.')[: nameserver_reverse_zone_prefix // 8][::-1] | join('.') }}.in-addr.arpa"
-    record_type: PTR
-    name: "{{ outdated_record_ip.stdout.split('.')[nameserver_reverse_zone_prefix // 8 :][::-1] | join('.') }}"
+    zone_name: "{{ nameserver_reverse_zone_name }}"
+    name: "{{ item.split('.')[nameserver_reverse_zone_octets:][::-1] | join('.') }}"
+    ptr_rec:
+      - "{{ nameserver_client_fqdn }}"
+      - "{{ nameserver_legacy_ptr_target }}"
     state: absent
+  loop: "{{ nameserver_stale_record_ips }}"
   when:
    - outdated_record_ip.rc == 0
-   - outdated_record_ip.stdout != ''
-   - nameserver_current_host_ip != outdated_record_ip.stdout
+   - nameserver_stale_record_ips | length > 0
   no_log: "{{ secure_logs }}"
-  delegate_to: "{{ groups[idm_group][0] }}"
+  delegate_to: "{{ groups[idm_group] | first }}"

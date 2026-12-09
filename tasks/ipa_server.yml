@@ -1,10 +1,12 @@
 ---
 
-# Assuming all client machines are in the same domain and same /8 subnet , we can use the company_domain variable to set the dns zone.
+# All client machines are assumed to share the domain and the subnet described
+# by nameserver_reverse_zone_prefix, so one reverse zone is created from the
+# host's own network and company_domain names the forward zone.
 - name: Ipa_server | ensure reverse zone is created
   freeipa.ansible_freeipa.ipadnszone:
     ipaadmin_password: "{{ company_realm_password }}"
-    name_from_ip: "{{ nameserver_current_host_ip | ansible.utils.ipsubnet(nameserver_reverse_zone_prefix) }}"
+    name_from_ip: "{{ nameserver_reverse_zone_cidr }}"
     ipaapi_context: server
     state: present
   no_log: "{{ secure_logs }}"
@@ -12,7 +14,7 @@
 
 - name: Ipa_server | Display ptr zone name.
   ansible.builtin.debug:
-    msg: "PTR Zone: {{ nameserver_current_host_ip.split('.')[: nameserver_reverse_zone_prefix // 8][::-1] | join('.') }}.in-addr.arpa"
+    msg: "PTR Zone: {{ nameserver_reverse_zone_name }}"
     verbosity: 1
 
 - name: Ipa_server | Display ptr zone name.

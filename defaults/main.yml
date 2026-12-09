@@ -6,4 +6,7 @@ company_realm_password: "123ADMin"
 bind_pri_domain_name: "{{ company_domain }}"
 secure_logs: Yes
 skip_nameserver_assert: false
+# CIDR prefix of the reverse zone holding this host's PTR record; must be an octet boundary (8, 16 or 24), e.g. 24 turns 10.10.24.50 into the zone 24.10.10.in-addr.arpa. with record name 50 - any other value names a zone FreeIPA never creates and the converge stops with an assert
 nameserver_reverse_zone_prefix: 24
+# Directory holding the per-purpose scratch Kerberos credential caches used for delegated DNS queries on the IDM host
+nameserver_scratch_cache_dir: /run/krb5cc
