@@ -1,4 +1,6 @@
 ---
 collections:
-  - name: freeipa.ansible_freeipa
-  - name: community.general
+  - name: git+https://github.com/freeipa/ansible-freeipa.git
+    version: v1.18.0
+  - name: git+https://github.com/ansible-collections/community.general.git
+    version: 14.1.0
