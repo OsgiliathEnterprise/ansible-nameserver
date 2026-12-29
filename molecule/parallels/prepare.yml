@@ -1,7 +1,7 @@
 ---
 - name: Prepare IDM server
   hosts:
-    - idm.osgiliath.test
+    - ipaservers
   tasks:
     - name: "install fedora ansible prerequisites"
       ansible.builtin.raw: dnf install -y python3 python3-libdnf5
@@ -11,13 +11,13 @@
         name: tcharl.freeipa_server
       vars:
         standalone_role: True
-        company_domain: "osgiliath.test" # That server's hostname will be should ipa."{{ company_domain }}"
+        company_domain: "{{ lookup('env', 'MOLECULE_DOMAIN') | default('dns.test', true) }}" # That server's hostname will be should ipa."{{ company_domain }}"
         preferred_nic: "enp0s5"
         company_realm_password: '123ADMin'
         company_ad_password: '123ADmPass'
 - name: Prepare Client
   hosts:
-    - client.osgiliath.test
+    - ipaclients
   tasks:
     - name: "install fedora ansible prerequisites"
       ansible.builtin.raw: dnf install -y python3 python3-libdnf5
@@ -27,7 +27,7 @@
         name: tcharl.ansible_securehost
       vars:
         standalone_role: True
-        company_domain: "osgiliath.test" # That server's hostname will be should ipa."{{ company_domain }}"
+        company_domain: "{{ lookup('env', 'MOLECULE_DOMAIN') | default('dns.test', true) }}" # That server's hostname will be should ipa."{{ company_domain }}"
         preferred_nic: "enp0s5"
         idm_preferred_nic: "enp0s5"
         company_realm_password: '123ADMin'

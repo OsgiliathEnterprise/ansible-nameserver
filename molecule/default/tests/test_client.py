@@ -1,14 +1,22 @@
 """Role testing files using testinfra."""
+import os
+import re
+import testinfra.utils.ansible_runner
 
-testinfra_hosts = ["client.osgiliath.test"]
+DOMAIN = os.environ.get("MOLECULE_DOMAIN", "dns.test")
 
-CLIENT_FQDN = "client.osgiliath.test"
+testinfra_hosts = testinfra.utils.ansible_runner.AnsibleRunner(
+    os.environ["MOLECULE_INVENTORY_FILE"]
+).get_hosts("ipaclients")
+
+CLIENT_FQDN = f"client.{DOMAIN}"
 
 
 def test_resolv_conf_updated(host):
+    dom_re = re.escape(DOMAIN)
     command = (
         "set -o pipefail && "
-        "resolvectl status | grep -cE 'DNS Domain.*osgiliath\\.test'"
+        f"resolvectl status | grep -cE 'DNS Domain.*{dom_re}'"
     )
     cmd = host.run(command)
     assert int(cmd.stdout) >= 1

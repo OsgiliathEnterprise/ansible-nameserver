@@ -1,7 +1,14 @@
-.idea
+.idea/*
+!.idea/.gitignore
+!.idea/misc.xml
+!.idea/modules.xml
+!.idea/*.iml
+!.idea/pyProjectModel.xml
+!.idea/vcs.xml
 .cache
 .ansible
 **/*__pycache__
 .tox
 .poetry
 dist
+.molecule-domain.*

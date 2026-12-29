@@ -1,12 +1,12 @@
 ---
 - name: Converge
   hosts:
-    - idm.osgiliath.test
-    - client.osgiliath.test
+    - ipaservers
+    - ipaclients
   vars:
     standalone_role: False
     secure_logs: False
-    company_domain: osgiliath.test
+    company_domain: "{{ lookup('env', 'MOLECULE_DOMAIN') | default('dns.test', true) }}"
     preferred_nic: "enp0s5"
     idm_preferred_nic: "enp0s5"
     company_realm_password: '123ADMin'

@@ -1,9 +1,15 @@
 """Role testing files using testinfra."""
+import testinfra.utils.ansible_runner
 import os
 import re
 import subprocess
 
-testinfra_hosts = ["idm.osgiliath.test"]
+DOMAIN = os.environ.get("MOLECULE_DOMAIN", "dns.test")
+
+
+testinfra_hosts = testinfra.utils.ansible_runner.AnsibleRunner(
+    os.environ["MOLECULE_INVENTORY_FILE"]
+).get_hosts("ipaservers")
 
 # Mirrors the role's ``nameserver_reverse_zone_prefix`` default (24). Set the
 # environment variable when a scenario overrides the prefix in its converge.
@@ -13,12 +19,12 @@ REVERSE_ZONE_PREFIX = \
 # Query the authoritative server explicitly; defaults to this host (idm).
 IDM_IP = os.environ.get("NAMESERVER_IDM_IP", "127.0.0.1")
 
-CLIENT_FQDN = "client.osgiliath.test"
+CLIENT_FQDN = f"client.{DOMAIN}"
 # The stored PTR value must be the absolute FQDN with its trailing dot.
 CANONICAL_PTR = CLIENT_FQDN + "."
 # An unrelated PTR value used to prove reconciliation prunes only the
 # role-managed values.
-UNRELATED_PTR = "unrelated.osgiliath.test."
+UNRELATED_PTR = f"unrelated.{DOMAIN}."
 
 
 def _kinit():
@@ -27,7 +33,7 @@ def _kinit():
 
 def _client_host(host):
     return host.get_host(
-        "ansible://client.osgiliath.test?ansible_inventory="
+        f"ansible://client.{DOMAIN}?ansible_inventory="
         + os.environ["MOLECULE_INVENTORY_FILE"]
     )
 
@@ -65,7 +71,7 @@ def _a_record_all(host):
     """
     command = (
         _kinit()
-        + "ipa dnsrecord-show osgiliath.test client --all --raw | "
+        + f"ipa dnsrecord-show {DOMAIN} client --all --raw | "
         "grep '^ *arecord:' | cut -d ':' -f2- | sed 's/^ *//;s/ *$//'"
     )
     with host.sudo():
@@ -147,6 +153,8 @@ def _converge_env():
     )
     if os.path.exists(scenario_cfg):
         env["ANSIBLE_CONFIG"] = scenario_cfg
+    env["ANSIBLE_NOCOLOR"] = "1"
+    env["ANSIBLE_FORCE_COLOR"] = "0"
     return env
 
 
@@ -173,12 +181,13 @@ def _converge(extra_args=None):
 
 def _task_reported_changed(stdout, task_fragment):
     """True when the first task matching task_fragment reported changed."""
+    clean = re.sub(r"\x1b\[[0-9;]*m", "", stdout)
     pattern = re.compile(
         r"TASK \[[^\]]*" + re.escape(task_fragment) + r"[^\]]*\]"
         r".*?\n(FAILED|changed|ok|skipping): \[",
         re.DOTALL,
     )
-    match = pattern.search(stdout)
+    match = pattern.search(clean)
     return bool(match) and match.group(1) == "changed"
 
 
@@ -193,9 +202,9 @@ def test_ipa_zone_is_created(host):
 
 
 def test_dns_entry_is_created(host):
-    command = r"""set -o pipefail && echo '123ADMin' | \
+    command = rf"""set -o pipefail && echo '123ADMin' | \
     kinit admin > /dev/null && \
-    ipa dnsrecord-find osgiliath.test --name="client" | \
+    ipa dnsrecord-find {DOMAIN} --name="client" | \
     grep -c 'Number of entries returned 1'"""
     with host.sudo():
         cmd = host.run(command)
@@ -220,7 +229,7 @@ def test_rev_dns_entry_is_created(host):
 def test_forward_zone_allow_sync_ptr(host):
     command = (
         _kinit()
-        + "ipa dnszone-find --all osgiliath.test"
+        + f"ipa dnszone-find --all {DOMAIN}"
         " | grep -i 'allow ptr sync' | grep -ci 'true'"
     )
     with host.sudo():
@@ -402,12 +411,12 @@ def test_stale_ptr_self_healing(host):
         with host.sudo():
             host.run(
                 _kinit()
-                + "ipa dnsrecord-mod osgiliath.test client"
+                + f"ipa dnsrecord-mod {DOMAIN} client"
                 " --a-rec=" + current_ip
             )
             host.run(
                 _kinit()
-                + "ipa dnsrecord-add osgiliath.test client"
+                + f"ipa dnsrecord-add {DOMAIN} client"
                 " --a-rec=" + stale_ip
             )
             host.run(
@@ -441,7 +450,7 @@ def test_stale_ptr_self_healing(host):
         with host.sudo():
             host.run(
                 _kinit()
-                + "ipa dnsrecord-mod osgiliath.test client"
+                + f"ipa dnsrecord-mod {DOMAIN} client"
                 " --a-rec=" + current_ip
             )
             host.run(
