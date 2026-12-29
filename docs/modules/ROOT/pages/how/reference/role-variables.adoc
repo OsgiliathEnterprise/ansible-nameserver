@@ -1,0 +1,21 @@
+= Role Variables Reference (`tcharl.ansible_nameserver`)
+:description: Default configuration variables for tcharl.ansible_nameserver extracted from defaults/main.yml.
+
+[.lead]
+Default variables defined in `ansible/roles/tcharl.ansible_nameserver/defaults/main.yml`, alongside optional per-host `hostname` and `preferred_nic` inventory attributes.
+
+// BEGIN AUTO-GENERATED: variables:tcharl.ansible_nameserver -- do not edit between markers
+[cols="2,2,3",options="header"]
+|===
+|Variable |Default |Comment
+
+|`standalone_role` |`True` |-
+|`company_domain` |`"osgiliath.test"` |-
+|`company_realm_password` |`"123ADMin"` |-
+|`bind_pri_domain_name` |`"{{ company_domain }}"` |-
+|`secure_logs` |`Yes` |-
+|`skip_nameserver_assert` |`false` |-
+|`nameserver_reverse_zone_prefix` |`24` |CIDR prefix of the reverse zone holding this host's PTR record; must be an octet boundary (8, 16 or 24), e.g. 24 turns 10.10.24.50 into the zone 24.10.10.in-addr.arpa. with record name 50 - any other value names a zone FreeIPA never creates and the converge stops with an assert.
+|`nameserver_scratch_cache_dir` |`/run/krb5cc` |Directory holding the per-purpose scratch Kerberos credential caches used for delegated DNS queries on the IDM host.
+|===
+// END AUTO-GENERATED

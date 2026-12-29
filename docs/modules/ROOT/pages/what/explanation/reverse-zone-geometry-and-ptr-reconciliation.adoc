@@ -1,0 +1,45 @@
+= Octet-Boundary Reverse Zone Geometry & Trailing-Dot PTR Reconciliation
+:description: How tcharl.ansible_nameserver computes octet-aligned .in-addr.arpa. reverse zones, prunes stale-IP and legacy undotted PTRs via scratch Kerberos caches, and syncs records.
+:keywords: nameserver_reverse_zone_prefix 8 16 24, in-addr.arpa trailing dot ptr, freeipa ipadnszone ipadnsrecord, scratch kerberos ccache /run/krb5cc, tcharl.ansible_nameserver
+
+[.lead]
+`tcharl.ansible_nameserver` converges reverse DNS zones on `ipaservers` (`tasks/ipa_server.yml`) and reconciles per-host forward `A` and reverse `PTR` records across `ipaclients` (`tasks/ipa_dns_client.yml`) via delegated FreeIPA API calls on `idm`.
+
+image::architecture.svg[tcharl.ansible_nameserver reverse zone geometry and PTR reconciliation pipeline]
+
+== Octet-Boundary Reverse Zone Geometry (`nameserver_reverse_zone_prefix`)
+
+Each managed host's reverse zone and PTR record name are derived from `nameserver_reverse_zone_prefix` — the CIDR prefix of the IPv4 subnet owning the host (`tasks/facts.yml`). The role slices the leading `prefix / 8` octets of the host IP (reversed) for the `.in-addr.arpa.` zone name, and uses the remaining trailing octets (reversed) for the PTR record name:
+
+[cols="1,2,2,2",options="header"]
+|===
+|Prefix |Example Host IP |Derived Reverse Zone |PTR Record Name
+
+|`24` *(default)*
+|`10.10.24.50`
+|`24.10.10.in-addr.arpa.`
+|`50`
+
+|`16`
+|`10.10.24.50`
+|`10.10.in-addr.arpa.`
+|`50.24`
+
+|`8`
+|`10.10.24.50`
+|`10.in-addr.arpa.`
+|`50.24.10`
+|===
+
+[IMPORTANT]
+====
+**Why only `8`, `16`, or `24` are accepted:** `freeipa.ansible_freeipa.ipadnszone` (`name_from_ip`) sizes the reverse zone it creates in BIND from the host CIDR. A non-octet value such as `20` would instruct FreeIPA to create a classless zone for `10.10.16.0/20` while octet slicing wrote PTR records under `10.10.in-addr.arpa.` — silently addressing a zone FreeIPA never created. `tasks/facts.yml` therefore runs an unconditional assertion (not bypassed by `skip_nameserver_assert`) that fails fast if `nameserver_reverse_zone_prefix` is not `8`, `16`, or `24`.
+====
+
+== Trailing-Dot Canonicalization & Self-Healing PTR Hygiene
+
+* **Fully qualified trailing-dot targets (`<short>.<company_domain>.`):** Both `zone_name` (`<company_domain>.` and `<reverse_octets>.in-addr.arpa.`) and `ptr_rec` (`<short>.<company_domain>.`) are passed with an explicit trailing dot. Without a trailing dot, FreeIPA interprets a PTR target relative to the reverse zone (producing malformed `client.24.10.10.in-addr.arpa.` answers) or double-appends the forward domain during A-record PTR sync.
+* **Automatic repair of legacy undotted PTRs:** Before ensuring the canonical `PTR` record is `present`, `tasks/ipa_dns_client.yml` removes any legacy malformed `<short>.<reverse_octets>.in-addr.arpa.` value via raw `ptr_rec` (`state: absent`), preserving any unrelated PTR values on the same record.
+* **Stale-IP PTR pruning via isolated scratch Kerberos ccache (`tasks/delete-outdated-ptr.yml`):**
+  ** Creates a `0700` root-owned directory `nameserver_scratch_cache_dir` (`/run/krb5cc`) on `idm` and mints an ephemeral admin ticket (`/run/krb5cc/admin.nameserver_dns.ccache`) via `community.general.krb_ticket`, passed strictly via `environment: KRB5CCNAME` so ambient credential caches on `idm` are never touched.
+  ** Queries `ipa dnsrecord-show <company_domain> <short> --all --raw` to discover any historical `arecord:` IPs that differ from `nameserver_current_host_ip`, and deletes this host's PTR values from those stale reverse records.

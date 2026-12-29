@@ -1,0 +1,1 @@
+**Automates authoritative forward (`A`) and octet-aligned reverse (`PTR`) DNS zones and records (`tcharl.ansible_nameserver`)** in FreeIPA across `ipaservers` and `ipaclients` — eliminating manual `/etc/hosts` maintenance and satisfying Kerberos reverse canonicalization and Dogtag `ipacert` IP-SAN SOA/PTR validation.

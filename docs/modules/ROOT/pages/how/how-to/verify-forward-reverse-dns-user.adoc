@@ -1,0 +1,22 @@
+= Verify Forward and Reverse DNS
+:page-persona: user
+:description: How to verify authoritative forward A and reverse PTR lookups on an enrolled fleet machine with resolvectl and dig.
+:keywords: verify freeipa dns, forward A record, reverse PTR, resolvectl, dig, tcharl.ansible_nameserver
+
+[.lead]
+From any enrolled fleet machine, verify that forward `A` and reverse `PTR` lookups return the expected authoritative DNS answers.
+
+== Prerequisites
+
+* The host is enrolled through xref:securehost::index.adoc[`tcharl.ansible_securehost`] and its records have converged through xref:index.adoc[`tcharl.ansible_nameserver`].
+* The host uses `systemd-resolved`, and `dig` is installed.
+
+== Steps
+
+include::partial$forward-reverse-dns-verification.adoc[]
+
+== Verification
+
+Confirm that `dig +short <fqdn>` returns the machine's LAN IPv4 address and `dig -x <ip> +short` returns `<short>.<company_domain>.`, ending in `<company_domain>.` rather than `.in-addr.arpa.`.
+
+For administrative inspection of the raw FreeIPA records, see xref:how/how-to/configure-dns-and-ptr-records-admin.adoc[Configure Internal DNS Zones & PTR Records].

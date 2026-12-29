@@ -1,0 +1,33 @@
+= Internal DNS & PTR (`tcharl.ansible_nameserver`)
+:description: Automates FreeIPA forward (A) and octet-aligned reverse (PTR) DNS zones and records across all Osgiliath machines with self-healing stale PTR cleanup.
+:keywords: freeipa dns ansible, reverse dns ptr in-addr.arpa, nameserver_reverse_zone_prefix, ipadnszone ipadnsrecord, ipacert san ptr validation, tcharl.ansible_nameserver
+
+[.lead]
+include::partial$pitch.adoc[]
+
+== Why — Value & Lifecycle Position
+
+* **Completes the Phase-2 Identity & DNS foundation (`Step 2.5`):** Runs immediately after xref:securehost::index.adoc[FreeIPA Host Enrollment] (`2.4`) on `ipaclients` and `ipaservers` so every machine's forward `A` record and canonical trailing-dot `PTR` record exist in FreeIPA BIND before NFSv4 (`sec=krb5p`), Kubernetes (`kubeadm` + FreeIPA API PKI), `cert-manager`, Cockpit, or the reverse proxy start.
+* **Unblocks FreeIPA certificate IP-SAN validation:** Dogtag's `ipacert` issuance flow (`_validate_san_ips`) verifies that every IP Subject Alternative Name resolves cleanly through an authoritative reverse zone SOA and PTR record.
+* Rationale: xref:why/explanation/automated-forward-and-reverse-dns.adoc[Why Automated Forward (A) & Reverse (PTR) DNS Matters].
+
+== What — Illustrated Architecture
+
+image::architecture.svg[tcharl.ansible_nameserver reverse zone geometry, stale PTR pruning, and canonical record reconciliation]
+
+`tcharl.ansible_nameserver` enforces octet-boundary reverse zone prefixes (`8`, `16`, or `24`), creates `.in-addr.arpa.` reverse zones automatically from each host's network, prunes stale-IP and legacy undotted PTR values via a scratch Kerberos credential cache (`/run/krb5cc`) on `idm`, and publishes canonical `<short>.<company_domain>.` PTR records. See xref:what/explanation/reverse-zone-geometry-and-ptr-reconciliation.adoc[Reverse Zone Geometry & Trailing-Dot PTR Reconciliation].
+
+== How — Quick Usage & Configuration
+
+[source,yaml]
+----
+# ansible/inventories/configure-vms/group_vars/all/vars.yml
+company_domain: "internal.osgiliath.net"
+company_realm_password: "{{ vault_company_realm_password }}"
+nameserver_reverse_zone_prefix: 24   # Must be 8, 16, or 24
+----
+
+* End-user DNS verification (`resolvectl`, `dig`): xref:how/how-to/verify-forward-reverse-dns-user.adoc[Verify forward and reverse DNS]
+* Operator guide: xref:how/how-to/configure-dns-and-ptr-records-admin.adoc[Configure internal DNS zones and PTR records]
+* Variables: xref:how/reference/role-variables.adoc[Role variables reference]
+* Full index: xref:toc.adoc[Fragment Table of Contents]

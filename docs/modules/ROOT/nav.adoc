@@ -1,0 +1,10 @@
+* xref:index.adoc[Overview (Why · What · How)]
+* xref:toc.adoc[Table of Contents]
+* Why
+** xref:why/explanation/automated-forward-and-reverse-dns.adoc[Why Automated Forward (A) & Reverse (PTR) DNS Matters]
+* What
+** xref:what/explanation/reverse-zone-geometry-and-ptr-reconciliation.adoc[Reverse Zone Geometry & Trailing-Dot PTR Reconciliation]
+* How
+** xref:how/how-to/verify-forward-reverse-dns-user.adoc[Verify Forward and Reverse DNS (User)]
+** xref:how/how-to/configure-dns-and-ptr-records-admin.adoc[Configure Internal DNS Zones & PTR Records (Admin)]
+** xref:how/reference/role-variables.adoc[Role Variables Reference]

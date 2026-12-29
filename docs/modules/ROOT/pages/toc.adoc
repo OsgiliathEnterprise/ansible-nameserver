@@ -1,0 +1,19 @@
+= Table of Contents — Internal DNS & PTR
+:description: Complete Diataxis index for the tcharl.ansible_nameserver Antora documentation fragment.
+
+[.lead]
+Browse all documentation articles for `tcharl.ansible_nameserver` organized by **Why**, **What**, and **How**.
+
+== Why — Value & Rationale
+
+* **Explanation:** xref:why/explanation/automated-forward-and-reverse-dns.adoc[Why Automated Forward (`A`) & Reverse (`PTR`) DNS Matters]
+
+== What — Architecture
+
+* **Explanation:** xref:what/explanation/reverse-zone-geometry-and-ptr-reconciliation.adoc[Octet-Boundary Reverse Zone Geometry & Trailing-Dot PTR Reconciliation]
+
+== How — Operations & Reference
+
+* **How-To Guide (User):** xref:how/how-to/verify-forward-reverse-dns-user.adoc[Verify Forward and Reverse DNS]
+* **How-To Guide (Admin):** xref:how/how-to/configure-dns-and-ptr-records-admin.adoc[Configure Internal DNS Zones & PTR Records]
+* **Reference:** xref:how/reference/role-variables.adoc[Role Variables Reference]

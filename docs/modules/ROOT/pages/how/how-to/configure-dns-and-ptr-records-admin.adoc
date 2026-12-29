@@ -1,0 +1,52 @@
+= Configure Internal DNS Zones & PTR Records
+:page-persona: admin
+:description: How to align nameserver_reverse_zone_prefix with your LAN CIDR and publish forward A and reverse PTR records in FreeIPA with tcharl.ansible_nameserver.
+:keywords: configure freeipa dns ptr, nameserver_reverse_zone_prefix, ipa dnsrecord-show, ipa dnszone-find, tcharl.ansible_nameserver
+
+[.lead]
+This operator guide shows how to configure `tcharl.ansible_nameserver` so every machine in your fleet registers authoritative forward (`A`) and reverse (`PTR`) records in FreeIPA DNS.
+
+== Prerequisites
+
+* xref:freeipa-server::index.adoc[`tcharl.freeipa_server`] is running on `idm` (`ipaservers`), and fleet hosts are enrolled via xref:securehost::index.adoc[`tcharl.ansible_securehost`] (`ipaclients`).
+* Each host's canonical FQDN (and optional `preferred_nic`) is declared in `ansible/inventories/configure-vms/hosts` (see xref:hostname::how/how-to/configure-fleet-hostnames-admin.adoc[Configure Fleet Hostnames]).
+
+== Steps
+
+=== 1. Align `nameserver_reverse_zone_prefix` with Scoped `systemd-resolved` CIDRs
+
+In `ansible/inventories/configure-vms/group_vars/all/vars.yml` (or your group variables), set `company_domain` and `nameserver_reverse_zone_prefix` (`8`, `16`, or `24` — default `24`):
+
+[source,yaml]
+----
+company_domain: "internal.osgiliath.net"
+company_realm_password: "{{ vault_company_realm_password }}"
+nameserver_reverse_zone_prefix: 24
+----
+
+[IMPORTANT]
+====
+If your internal LAN uses a `/16` or `/8` reverse zone rather than `/24`, keep `freeipa_server_idm_dns_cidr` (in xref:freeipa-server::index.adoc[`tcharl.freeipa_server`]) and `securehost_idm_dns_cidr` (in xref:securehost::index.adoc[`tcharl.ansible_securehost`]) aligned to the same octet prefix so every host's `systemd-resolved` link routes `~<reverse-zone>` queries to `idm`.
+====
+
+=== 2. Converge Forward & Reverse DNS Records
+
+Run `osgiliath-configure.yml` from `ansible/`:
+
+[source,bash]
+----
+ansible-playbook -i inventories/configure-vms osgiliath-configure.yml --vault-password-file .vault_pass.txt -K
+----
+
+== Verification
+
+On `idm`, inspect the authoritative FreeIPA DNS records as admin:
+
+[source,bash]
+----
+kinit admin
+ipa dnsrecord-show internal.osgiliath.net. master --all
+ipa dnszone-find --pkey-only
+----
+
+Confirm that `ipa dnsrecord-show` lists the expected forward and reverse records. For end-user DNS verification, see xref:how/how-to/verify-forward-reverse-dns-user.adoc[Verify Forward and Reverse DNS].

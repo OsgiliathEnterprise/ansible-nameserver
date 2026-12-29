@@ -1,0 +1,12 @@
+= Why Automated Forward (`A`) & Reverse (`PTR`) DNS Matters
+:description: Why Osgiliath automates authoritative forward A and reverse PTR DNS zones in FreeIPA instead of relying on /etc/hosts or forward-only records.
+:keywords: freeipa reverse dns ptr rationale, ipacert ip san ptr validation, kerberos reverse dns canonicalization, tcharl.ansible_nameserver
+
+[.lead]
+While xref:hostname::index.adoc[`tcharl.ansible_hostname`] seeds each machine's own FQDN into `/etc/hosts` for bootstrap, cross-host service discovery, Kerberos mutual authentication, and FreeIPA PKI certificate issuance require authoritative forward (`A`) *and* reverse (`PTR`) records in FreeIPA DNS (`idm`).
+
+== Why Forward DNS Alone Is Not Enough
+
+* **FreeIPA PKI IP-SAN validation (`_validate_san_ips`):** When higher-level roles (such as Kubernetes `tcharl.ansible_orchestration`, `tcharl.fedora_cockpit`, `tcharl.ceph`, and `tcharl.reverse_proxy`) request X.509 certificates containing IP Subject Alternative Names via `ipacert`, FreeIPA walks the SOA and `PTR` record of the IP's `.in-addr.arpa.` reverse zone and aborts issuance with `"IP address in subjectAltName ... does not have PTR record"` if the reverse zone or canonical `PTR` target is missing.
+* **Kerberos & NFSv4 GSSAPI canonicalization:** Kerberos clients and `rpc.gssd` (`sec=krb5p` NFSv4 exports) validate forward and reverse DNS symmetry when matching a server IP to its `nfs/<fqdn>@<REALM>` or `host/<fqdn>@<REALM>` principal.
+* **Why explicit PTR management beats `allow_sync_ptr` alone:** Although `tcharl.ansible_nameserver` enables `allow_sync_ptr: true` on `company_domain`, FreeIPA's automatic PTR sync only fires *when an `A` record changes*. If a host's `A` record already existed from initial enrollment or a previous IP change left stale PTR targets behind, only explicit `ipadnsrecord` reconciliation guarantees an accurate, trailing-dot canonical `PTR` record on every converge.

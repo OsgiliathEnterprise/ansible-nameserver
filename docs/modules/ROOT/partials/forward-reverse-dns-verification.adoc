@@ -1,0 +1,18 @@
+1. Inspect the active resolver configuration:
++
+[source,bash]
+----
+resolvectl status
+----
+2. Test the forward `A` record (returns the host's LAN IPv4 address):
++
+[source,bash]
+----
+dig +short master.internal.osgiliath.net
+----
+3. Test the reverse `PTR` record (returns the canonical trailing-dot FQDN):
++
+[source,bash]
+----
+dig -x 192.168.1.140 +short
+----
